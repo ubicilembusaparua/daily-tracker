@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F6F4EF" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ritme Harian" />
+  <title>Ritme Harian</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & IBM Plex Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            paper: 'var(--bg-paper)',
+            surface: 'var(--bg-surface)',
+            subtle: 'var(--bg-subtle)',
+            hairline: 'var(--border-hairline)',
+            ink: 'var(--text-ink)',
+            muted: 'var(--text-muted)',
+            persimmon: 'var(--accent-persimmon)',
+            moss: 'var(--accent-moss)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      /* Day Mode: Warm Paper */
+      --bg-paper: #F6F4EF;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EFECE6;
+      --border-hairline: #E2DDD4;
+      --text-ink: #1C1B18;
+      --text-muted: #78736A;
+      --accent-persimmon: #C25E3E;
+      --accent-moss: #4A6741;
+    }
+
+    html.dark {
+      /* Dark Mode: Sumi Ink */
+      --bg-paper: #141311;
+      --bg-surface: #1C1A17;
+      --bg-subtle: #24211D;
+      --border-hairline: #2E2B26;
+      --text-ink: #F2EFE9;
+      --text-muted: #9A948A;
+      --accent-persimmon: #C25E3E;
+      --accent-moss: #4A6741;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      background-color: var(--bg-paper);
+      color: var(--text-ink);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      overscroll-behavior-y: none;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Hairline linear timer progress */
+    #timer-progress-bar {
+      transition: width 0.8s linear, background-color 0.3s ease;
+    }
+
+    /* Graceful CSS fallback ring behind timer when WebGL is unavailable */
+    .zen-fallback-ring {
+      border: 1px solid var(--border-hairline);
+      border-radius: 9999px;
+      position: relative;
+    }
+    .zen-fallback-ring::before {
+      content: '';
+      position: absolute;
+      inset: 14px;
+      border-radius: 9999px;
+      border: 1px dashed var(--border-hairline);
+      opacity: 0.7;
+    }
+
+    /* Interactive 3D canvas cursor & touch polish */
+    #three-container canvas {
+      touch-action: none;
+      cursor: grab;
+      display: block;
+    }
+    #three-container canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle tactile checkmark pop animation */
+    @keyframes checkPop {
+      0% { transform: scale(0.82); }
+      55% { transform: scale(1.16); }
+      100% { transform: scale(1); }
+    }
+    .animate-check-pop {
+      animation: checkPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Subtle celebratory sheen when checklist hits 4/4 */
+    @keyframes badgeGlow {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+    .animate-all-done {
+      animation: badgeGlow 0.45s ease-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-persimmon/20 selection:text-ink">
+
+  <!-- Main Column: Mobile-first optimized for Samsung Galaxy A55 -->
+  <div class="w-full max-w-[440px] mx-auto min-h-screen flex flex-col px-5 py-7">
+
+    <!-- 1. HEADER -->
+    <header class="pb-5 border-b border-hairline flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p id="header-date" class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted truncate">
+          Memuat tanggal...
+        </p>
+        <div class="flex items-center gap-2.5 mt-1 flex-wrap">
+          <h1 class="text-[24px] font-semibold tracking-tight text-ink leading-none">
+            Ritme Harian
+          </h1>
+          <span
+            id="header-schedule-badge"
+            class="text-[10px] font-medium uppercase tracking-[0.08em] px-2 py-0.5 rounded-[6px] border border-hairline bg-surface text-muted"
+          >
+            IF 16:8
+          </span>
+        </div>
+      </div>
+
+      <!-- Day / Dark Toggle -->
+      <button
+        type="button"
+        id="theme-toggle-btn"
+        onclick="toggleTheme()"
+        aria-label="Ganti tema terang atau gelap"
+        class="shrink-0 h-9 px-3 rounded-[8px] border border-hairline bg-surface hover:bg-subtle text-ink inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors active:opacity-80"
+      >
+        <span id="theme-icon" class="inline-flex items-center"></span>
+        <span id="theme-label">Gelap</span>
+      </button>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 flex flex-col gap-5 pt-5">
+
+      <!-- 2. HERO AUTO-TIMER CARD WITH THREE.JS ZEN RING -->
+      <section class="bg-surface border border-hairline rounded-[12px] p-5 overflow-hidden relative">
+        <!-- Status Row -->
+        <div class="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-hairline">
+          <div class="flex items-center gap-2">
+            <span id="status-dot" class="w-2 h-2 rounded-full bg-persimmon"></span>
+            <span id="timer-phase-label" class="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+              Sedang Puasa
+            </span>
+          </div>
+          <span id="timer-schedule-pill" class="font-mono text-[11px] text-muted tabular-nums">
+            --:-- – --:--
+          </span>
+        </div>
+
+        <!-- Integrated Three.js Canvas + Countdown Overlay -->
+        <div class="relative w-full h-[248px] flex items-center justify-center my-2 select-none">
+          <!-- WebGL Canvas Container (interactive drag/tap) -->
+          <div id="three-container" class="absolute inset-0 flex items-center justify-center">
+            <!-- CSS Fallback Ring (hidden once WebGL mounts) -->
+            <div id="three-fallback" class="w-[186px] h-[186px] zen-fallback-ring pointer-events-none"></div>
+          </div>
+
+          <!-- Foreground Crisp Monospace Countdown -->
+          <div class="relative z-10 text-center px-3 pointer-events-none">
+            <p id="timer-countdown" class="font-mono text-[38px] sm:text-[42px] font-medium tracking-tight text-ink tabular-nums leading-none drop-shadow-sm">
+              00:00:00
+            </p>
+            <p id="timer-next-info" class="text-[11px] text-muted mt-2.5">
+              Menuju fase berikutnya
+            </p>
+          </div>
+          <!-- Subtle interaction hint -->
+          <span class="absolute bottom-1 right-1 text-[9px] uppercase tracking-[0.12em] text-muted/60 pointer-events-none">
+            geser · ketuk
+          </span>
+        </div>
+
+        <!-- Thin Linear Progress Bar -->
+        <div class="relative z-10 space-y-2 pt-1">
+          <div class="w-full h-[3px] bg-subtle rounded-full overflow-hidden">
+            <div id="timer-progress-bar" class="h-full bg-persimmon" style="width: 0%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-muted">
+            <span id="timer-window-caption">Jadwal otomatis · WIB</span>
+            <span id="timer-percent" class="font-mono text-[11px] text-ink tabular-nums">0%</span>
+          </div>
+        </div>
+
+        <!-- Calm Cheating Day Note -->
+        <p id="timer-cheat-note" class="hidden relative z-10 mt-3.5 pt-3 border-t border-hairline text-xs text-muted leading-relaxed">
+          Hari ini adalah <span class="text-persimmon font-medium">Cheating Day</span> mingguanmu (1×/minggu). Nikmati secukupnya, besok kembali ke ritme normal.
+        </p>
+      </section>
+
+      <!-- 3. STREAK & WEEKLY GRID (Sen–Min) -->
+      <section class="bg-surface border border-hairline rounded-[12px] p-4">
+        <div class="flex items-center justify-between pb-3 mb-3 border-b border-hairline">
+          <div class="flex items-center gap-2">
+            <!-- Minimalist flame/spark line icon -->
+            <svg class="w-3.5 h-3.5 text-persimmon" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c.5 3.5-2 5.5-2 8.5a2 2 0 104 0c0-1.5-.5-2.5-1-3.5 2.5 1.5 4 4 4 6.5a5 5 0 01-10 0C7 10.5 10.5 7.5 12 3z" />
+            </svg>
+            <span id="streak-count" class="font-mono text-xs font-medium text-ink tabular-nums">
+              0 hari konsisten
+            </span>
+          </div>
+          <span id="weekly-done-count" class="font-mono text-[11px] text-muted tabular-nums">
+            0/7
+          </span>
+        </div>
+
+        <!-- 7-Day Compact Grid -->
+        <div id="weekly-grid" class="grid grid-cols-7 gap-1.5">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- Subtle Legend -->
+        <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-hairline text-[10px] text-muted">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-[2px] bg-moss"></span>Selesai
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-[2px] bg-persimmon"></span>Cheat Day
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-[2px] border border-hairline bg-subtle"></span>Sunnah / IF
+          </span>
+        </div>
+      </section>
+
+      <!-- 4. DAILY 4-ITEM CHECKLIST -->
+      <section class="bg-surface border border-hairline rounded-[12px] overflow-hidden">
+        <div class="px-4 py-3 border-b border-hairline flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+            Checklist Hari Ini
+          </h2>
+          <span id="checklist-progress-badge" class="font-mono text-[11px] font-medium text-moss tabular-nums">
+            0/4
+          </span>
+        </div>
+
+        <div id="checklist-container" class="divide-y divide-hairline">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- 5. WEEKLY CHEATING DAY TOGGLE (Strict 1x/week) -->
+      <section id="cheat-day-card" class="bg-subtle border border-hairline rounded-[12px] p-4 transition-colors">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="text-[13px] font-semibold text-ink">Cheating Day Minggu Ini</h2>
+            <p id="cheat-day-status-text" class="text-xs text-muted mt-0.5 leading-snug">
+              Tersedia (1/1)
+            </p>
+          </div>
+          <button
+            type="button"
+            id="cheat-day-btn"
+            onclick="handleCheatDayToggle()"
+            class="shrink-0 px-3.5 py-2 rounded-[8px] text-xs font-medium transition active:opacity-80 border"
+          >
+            Aktifkan
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 6. FOOTER -->
+    <footer class="pt-7 text-center">
+      <p class="text-[10px] tracking-wide text-muted/85 leading-relaxed">
+        Data tersimpan lokal di browser perangkat ini · Siap untuk GitHub Pages (<span class="font-mono">index.html</span>)
+      </p>
+    </footer>
+  </div>
+
+  <!-- MINIMALIST CONFIRM MODAL -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/25 backdrop-blur-[2px] p-5">
+    <div class="w-full max-w-[320px] bg-surface border border-hairline rounded-[12px] p-5 space-y-4">
+      <div>
+        <h3 id="confirm-title" class="text-sm font-semibold text-ink">Konfirmasi</h3>
+        <p id="confirm-message" class="text-xs text-muted mt-1.5 leading-relaxed">Lanjutkan tindakan ini?</p>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2.5 rounded-[8px] bg-subtle border border-hairline text-xs font-medium text-ink transition active:opacity-80">
+          Batal
+        </button>
+        <button type="button" id="confirm-yes-btn" class="flex-1 py-2.5 rounded-[8px] bg-ink text-paper text-xs font-medium transition active:opacity-80">
+          Ya, Lanjutkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUBTLE TOAST -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 hidden bg-ink text-paper text-xs font-medium px-4 py-2 rounded-[8px] whitespace-nowrap">
+    Tersimpan
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // =================================================================
+    // CONSTANTS, THEME & STATE (localStorage)
+    // =================================================================
+    const STORAGE_KEY = 'ritme_harian_state_v1';
+    const THEME_KEY = 'ritme_harian_theme';
+
+    const CHECKLIST_ITEMS = [
+      { id: 'fasting', label: 'Puasa Sunnah / IF sesuai jadwal' },
+      { id: 'clean', label: 'Makan clean / meal prep di rumah' },
+      { id: 'water', label: 'Minum air putih cukup (±2 liter)' },
+      { id: 'workout', label: 'Olahraga / gerak ringan hari ini' },
+    ];
+
+    let currentVisualMode = 'fasting'; // 'fasting' | 'eating' | 'cheat'
+    let currentProgress = 0;
+    let confirmCallback = null;
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { dailyLogs: {}, cheatDaysByWeek: {} };
+        const parsed = JSON.parse(raw);
+        return {
+          dailyLogs: parsed.dailyLogs || {},
+          cheatDaysByWeek: parsed.cheatDaysByWeek || {},
+        };
+      } catch (e) {
+        console.warn('Gagal memuat state:', e);
+        return { dailyLogs: {}, cheatDaysByWeek: {} };
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Gagal menyimpan state:', e);
+      }
+    }
+
+    function loadTheme() {
+      try {
+        const saved = localStorage.getItem(THEME_KEY);
+        if (saved === 'dark' || saved === 'light') return saved;
+      } catch (e) {}
+      return 'light';
+    }
+
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      const iconEl = document.getElementById('theme-icon');
+      const labelEl = document.getElementById('theme-label');
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+
+      if (theme === 'dark') {
+        html.classList.add('dark');
+        if (labelEl) labelEl.textContent = 'Terang';
+        if (metaTheme) metaTheme.setAttribute('content', '#141311');
+        if (iconEl) {
+          iconEl.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/></svg>`;
+        }
+      } else {
+        html.classList.remove('dark');
+        if (labelEl) labelEl.textContent = 'Gelap';
+        if (metaTheme) metaTheme.setAttribute('content', '#F6F4EF');
+        if (iconEl) {
+          iconEl.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>`;
+        }
+      }
+      try {
+        localStorage.setItem(THEME_KEY, theme);
+      } catch (e) {}
+      if (typeof updateZenSceneColors === 'function') updateZenSceneColors();
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.contains('dark');
+      applyTheme(isDark ? 'light' : 'dark');
+    }
+
+    // =================================================================
+    // DATE HELPERS (WIB / Asia/Jakarta)
+    // =================================================================
+    function getJakartaNow() {
+      const now = new Date();
+      const jakartaStr = now.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' });
+      return new Date(jakartaStr);
+    }
+
+    function toDateKey(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getMondayOfWeek(d) {
+      const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const day = date.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      date.setDate(date.getDate() + diff);
+      return date;
+    }
+
+    function getWeekKey(d) {
+      return toDateKey(getMondayOfWeek(d));
+    }
+
+    function isSunnahDay(d) {
+      const day = d.getDay();
+      return day === 1 || day === 4; // Senin (1) & Kamis (4)
+    }
+
+    function isCheatDay(d) {
+      const wk = getWeekKey(d);
+      return state.cheatDaysByWeek[wk] === toDateKey(d);
+    }
+
+    function formatHMS(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[m]));
+    }
+
+    function renderCheatDayCard() {
+      const now = getJakartaNow();
+      const todayKey = toDateKey(now);
+      const wk = getWeekKey(now);
+      const usedDateKey = state.cheatDaysByWeek[wk];
+      const statusEl = document.getElementById('cheat-day-status-text');
+      const btnEl = document.getElementById('cheat-day-btn');
+      if (!statusEl || !btnEl) return;
+
+      if (!usedDateKey) {
+        statusEl.textContent = 'Tersedia (1/1) — belum digunakan minggu ini';
+        btnEl.textContent = 'Aktifkan';
+        btnEl.disabled = false;
+        btnEl.className = 'shrink-0 px-3.5 py-2 rounded-[8px] text-xs font-medium transition active:opacity-80 border border-ink bg-ink text-paper';
+      } else if (usedDateKey === todayKey) {
+        statusEl.textContent = 'Aktif hari ini (0/1 tersisa minggu ini)';
+        btnEl.textContent = 'Batalkan';
+        btnEl.disabled = false;
+        btnEl.className = 'shrink-0 px-3.5 py-2 rounded-[8px] text-xs font-medium transition active:opacity-80 border border-persimmon text-persimmon bg-persimmon/10';
+      } else {
+        const d = new Date(`${usedDateKey}T00:00:00`);
+        const dayLabel = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
+        statusEl.textContent = `Sudah dipakai pada ${dayLabel} (0/1)`;
+        btnEl.textContent = 'Terkunci';
+        btnEl.disabled = true;
+        btnEl.className = 'shrink-0 px-3.5 py-2 rounded-[8px] text-xs font-medium border border-hairline bg-surface text-muted opacity-60 cursor-not-allowed';
+      }
+    }
+
+    // =================================================================
+    // THREE.JS CELESTIAL CERAMIC ZEN ORRERY
+    // =================================================================
+    let zenScene = null;
+    let zenCamera = null;
+    let zenRenderer = null;
+    let zenRootGroup = null;
+    let userInteractGroup = null;
+    let coreMesh = null;
+    let coreMat = null;
+    let outerRingMesh = null;
+    let outerRingMat = null;
+    let midRingMesh = null;
+    let midRingMat = null;
+    let hairRingMesh = null;
+    let hairRingMat = null;
+    let orbitDotMesh = null;
+    let orbitDotMat = null;
+    let dotHaloMesh = null;
+    let dotHaloMat = null;
+    let particleSystem = null;
+    let particleMat = null;
+    let ambientLight = null;
+    let keyLight = null;
+    let rimLight = null;
+    let pointLight = null;
+    let zenAnimId = null;
+    let isPageHidden = false;
+    let zenResizeObserver = null;
+
+    // Interactive drag inertia + tap pulse state
+    let isDragging = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let dragDistance = 0;
+    let targetRotX = 0.22;
+    let targetRotY = -0.18;
+    let currentRotX = 0.22;
+    let currentRotY = -0.18;
+    let velX = 0;
+    let velY = 0;
+    let pulseAmount = 0; // Decays smoothly after tap/click
+    let speedBoost = 0;
+
+    function initZenScene() {
+      const container = document.getElementById('three-container');
+      const fallback = document.getElementById('three-fallback');
+      if (!container || typeof THREE === 'undefined') return;
+
+      try {
+        const width = container.clientWidth || 340;
+        const height = container.clientHeight || 248;
+
+        zenScene = new THREE.Scene();
+        zenCamera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+        zenCamera.position.z = 5.9;
+
+        zenRenderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          powerPreference: 'high-performance',
+        });
+        zenRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        zenRenderer.setSize(width, height);
+        zenRenderer.setClearColor(0x000000, 0);
+
+        // Editorial studio lighting (warm key + cool/warm rim + inner lantern point light)
+        ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        zenScene.add(ambientLight);
+
+        keyLight = new THREE.DirectionalLight(0xfff7ed, 0.78);
+        keyLight.position.set(3.5, 4.5, 5);
+        zenScene.add(keyLight);
+
+        rimLight = new THREE.DirectionalLight(0xe2ddd4, 0.45);
+        rimLight.position.set(-4, -2.5, -3);
+        zenScene.add(rimLight);
+
+        pointLight = new THREE.PointLight(0xc25e3e, 0.6, 8);
+        pointLight.position.set(0, 0, 2.2);
+        zenScene.add(pointLight);
+
+        // Root group handles user drag rotation + inertia
+        userInteractGroup = new THREE.Group();
+        zenScene.add(userInteractGroup);
+
+        // Inner sculpture group handles autonomous meditative breathing
+        zenRootGroup = new THREE.Group();
+        userInteractGroup.add(zenRootGroup);
+
+        // 1. Matte Faceted Ceramic Core (soft breathing center)
+        const coreGeo = new THREE.IcosahedronGeometry(0.68, 1);
+        coreMat = new THREE.MeshStandardMaterial({
+          color: 0xe6e0d6,
+          roughness: 0.88,
+          metalness: 0.05,
+          transparent: true,
+          opacity: 0.24,
+          flatShading: true,
+        });
+        coreMesh = new THREE.Mesh(coreGeo, coreMat);
+        zenRootGroup.add(coreMesh);
+
+        // 2. Outer Precision Ring (Brushed Brass / Persimmon / Moss)
+        const outerGeo = new THREE.TorusGeometry(1.88, 0.036, 16, 96);
+        outerRingMat = new THREE.MeshStandardMaterial({
+          color: 0x4a6741,
+          roughness: 0.48,
+          metalness: 0.28,
+          transparent: true,
+          opacity: 0.78,
+        });
+        outerRingMesh = new THREE.Mesh(outerGeo, outerRingMat);
+        zenRootGroup.add(outerRingMesh);
+
+        // 3. Middle Carved Stone Ring (tilted)
+        const midGeo = new THREE.TorusGeometry(1.54, 0.024, 14, 80);
+        midRingMat = new THREE.MeshStandardMaterial({
+          color: 0x8f887d,
+          roughness: 0.82,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 0.56,
+        });
+        midRingMesh = new THREE.Mesh(midGeo, midRingMat);
+        midRingMesh.rotation.x = 0.52;
+        midRingMesh.rotation.y = -0.34;
+        zenRootGroup.add(midRingMesh);
+
+        // 4. Inner Hairline Wire Ring
+        const hairGeo = new THREE.TorusGeometry(1.26, 0.009, 10, 72);
+        hairRingMat = new THREE.MeshStandardMaterial({
+          color: 0x78736a,
+          roughness: 0.7,
+          metalness: 0.35,
+          transparent: true,
+          opacity: 0.42,
+        });
+        hairRingMesh = new THREE.Mesh(hairGeo, hairRingMat);
+        hairRingMesh.rotation.x = -0.45;
+        hairRingMesh.rotation.y = 0.62;
+        zenRootGroup.add(hairRingMesh);
+
+        // 5. Orbiting Progress Bead + Soft Halo
+        const dotGeo = new THREE.SphereGeometry(0.082, 20, 20);
+        orbitDotMat = new THREE.MeshStandardMaterial({
+          color: 0x4a6741,
+          roughness: 0.32,
+          metalness: 0.2,
+          emissive: 0x4a6741,
+          emissiveIntensity: 0.25,
+        });
+        orbitDotMesh = new THREE.Mesh(dotGeo, orbitDotMat);
+        zenRootGroup.add(orbitDotMesh);
+
+        const haloGeo = new THREE.SphereGeometry(0.145, 16, 16);
+        dotHaloMat = new THREE.MeshBasicMaterial({
+          color: 0x4a6741,
+          transparent: true,
+          opacity: 0.2,
+        });
+        dotHaloMesh = new THREE.Mesh(haloGeo, dotHaloMat);
+        orbitDotMesh.add(dotHaloMesh);
+
+        // 6. Subtle Ambient Dust / Ember Particles Ring
+        const particleCount = 48;
+        const pPositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+          const angle = (i / particleCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+          const radius = 2.05 + Math.random() * 0.45;
+          const ySpread = (Math.random() - 0.5) * 0.9;
+          pPositions[i * 3] = Math.cos(angle) * radius;
+          pPositions[i * 3 + 1] = ySpread;
+          pPositions[i * 3 + 2] = Math.sin(angle) * radius;
+        }
+        const particleGeo = new THREE.BufferGeometry();
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        particleMat = new THREE.PointsMaterial({
+          color: 0x78736a,
+          size: 0.036,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false,
+        });
+        particleSystem = new THREE.Points(particleGeo, particleMat);
+        zenRootGroup.add(particleSystem);
+
+        // Replace CSS fallback with interactive WebGL canvas
+        if (fallback) fallback.style.display = 'none';
+        container.appendChild(zenRenderer.domElement);
+
+        bindCanvasInteractions(zenRenderer.domElement);
+        updateZenSceneColors();
+        startZenLoop();
+
+        if (typeof ResizeObserver !== 'undefined') {
+          zenResizeObserver = new ResizeObserver(handleZenResize);
+          zenResizeObserver.observe(container);
+        }
+        window.addEventListener('resize', handleZenResize);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+      } catch (err) {
+        console.warn('Three.js fallback active:', err);
+        if (fallback) fallback.style.display = 'block';
+      }
+    }
+
+    function bindCanvasInteractions(canvas) {
+      const onPointerDown = (e) => {
+        isDragging = true;
+        dragDistance = 0;
+        const pt = e.touches ? e.touches[0] : e;
+        lastPointerX = pt.clientX;
+        lastPointerY = pt.clientY;
+      };
+
+      const onPointerMove = (e) => {
+        if (!isDragging) return;
+        const pt = e.touches ? e.touches[0] : e;
+        const dx = pt.clientX - lastPointerX;
+        const dy = pt.clientY - lastPointerY;
+        lastPointerX = pt.clientX;
+        lastPointerY = pt.clientY;
+        dragDistance += Math.abs(dx) + Math.abs(dy);
+
+        velY = dx * 0.0085;
+        velX = dy * 0.0085;
+        targetRotY += velY;
+        targetRotX = Math.max(-1.05, Math.min(1.05, targetRotX + velX));
+      };
+
+      const onPointerUp = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        // Short tap triggers a gentle pulse + momentary spin boost
+        if (dragDistance < 8) {
+          pulseAmount = 1.0;
+          speedBoost = 1.0;
+        }
+      };
+
+      canvas.addEventListener('mousedown', onPointerDown);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+
+      canvas.addEventListener('touchstart', onPointerDown, { passive: true });
+      canvas.addEventListener('touchmove', onPointerMove, { passive: true });
+      window.addEventListener('touchend', onPointerUp, { passive: true });
+    }
+
+    function updateZenSceneColors() {
+      if (!zenScene || !outerRingMat || !midRingMat || !hairRingMat || !orbitDotMat) return;
+      const isDark = document.documentElement.classList.contains('dark');
+
+      const mossHex = 0x4a6741;
+      const sageGlowHex = 0x6f9664;
+      const persimmonHex = 0xc25e3e;
+      const goldHex = 0xd69a4a;
+      const stoneHex = isDark ? 0x5c564d : 0xa39b8e;
+      const hairHex = isDark ? 0x3f3b34 : 0xcbc4b8;
+      const coreHex = isDark ? 0x2c2924 : 0xe8e2d8;
+
+      if (ambientLight) ambientLight.intensity = isDark ? 0.48 : 0.75;
+      if (keyLight) {
+        keyLight.intensity = isDark ? 0.72 : 0.85;
+        keyLight.color.setHex(isDark ? 0xffecd2 : 0xfff8ee);
+      }
+      if (rimLight) {
+        rimLight.intensity = isDark ? 0.65 : 0.35;
+        rimLight.color.setHex(isDark ? 0x9ab093 : 0xd8d1c5);
+      }
+
+      if (coreMat) {
+        coreMat.color.setHex(coreHex);
+        coreMat.opacity = isDark ? 0.36 : 0.24;
+      }
+
+      midRingMat.color.setHex(stoneHex);
+      midRingMat.opacity = isDark ? 0.68 : 0.56;
+      hairRingMat.color.setHex(hairHex);
+      hairRingMat.opacity = isDark ? 0.52 : 0.45;
+
+      if (currentVisualMode === 'eating') {
+        // Jendela Makan: warm persimmon / terracotta accent
+        outerRingMat.color.setHex(persimmonHex);
+        outerRingMat.opacity = isDark ? 0.86 : 0.75;
+        orbitDotMat.color.setHex(persimmonHex);
+        orbitDotMat.emissive.setHex(persimmonHex);
+        orbitDotMat.emissiveIntensity = isDark ? 0.75 : 0.28;
+        dotHaloMat.color.setHex(persimmonHex);
+        dotHaloMat.opacity = isDark ? 0.28 : 0.16;
+        particleMat.color.setHex(persimmonHex);
+        particleMat.opacity = isDark ? 0.55 : 0.35;
+        pointLight.color.setHex(persimmonHex);
+        pointLight.intensity = isDark ? 0.95 : 0.4;
+      } else if (currentVisualMode === 'cheat') {
+        // Cheating Day: celebratory warm gold / amber shimmer
+        outerRingMat.color.setHex(goldHex);
+        outerRingMat.opacity = isDark ? 0.92 : 0.84;
+        orbitDotMat.color.setHex(goldHex);
+        orbitDotMat.emissive.setHex(goldHex);
+        orbitDotMat.emissiveIntensity = isDark ? 0.95 : 0.45;
+        dotHaloMat.color.setHex(goldHex);
+        dotHaloMat.opacity = isDark ? 0.34 : 0.2;
+        particleMat.color.setHex(goldHex);
+        particleMat.opacity = isDark ? 0.72 : 0.48;
+        pointLight.color.setHex(goldHex);
+        pointLight.intensity = isDark ? 1.2 : 0.55;
+      } else {
+        // Puasa (Fasting): serene forest moss / sage calm
+        const activeHex = isDark ? sageGlowHex : mossHex;
+        outerRingMat.color.setHex(activeHex);
+        outerRingMat.opacity = isDark ? 0.78 : 0.68;
+        orbitDotMat.color.setHex(activeHex);
+        orbitDotMat.emissive.setHex(activeHex);
+        orbitDotMat.emissiveIntensity = isDark ? 0.55 : 0.18;
+        dotHaloMat.color.setHex(activeHex);
+        dotHaloMat.opacity = isDark ? 0.24 : 0.14;
+        particleMat.color.setHex(isDark ? 0xb5afa3 : 0x78736a);
+        particleMat.opacity = isDark ? 0.46 : 0.34;
+        pointLight.color.setHex(activeHex);
+        pointLight.intensity = isDark ? 0.7 : 0.28;
+      }
+    }
+
+    function handleZenResize() {
+      const container = document.getElementById('three-container');
+      if (!container || !zenRenderer || !zenCamera) return;
+      const w = container.clientWidth || 340;
+      const h = container.clientHeight || 248;
+      zenCamera.aspect = w / h;
+      zenCamera.updateProjectionMatrix();
+      zenRenderer.setSize(w, h);
+    }
+
+    function handleVisibilityChange() {
+      isPageHidden = document.hidden;
+      if (isPageHidden && zenAnimId) {
+        cancelAnimationFrame(zenAnimId);
+        zenAnimId = null;
+      } else if (!isPageHidden && zenRenderer && !zenAnimId) {
+        startZenLoop();
+      }
+    }
+
+    function startZenLoop() {
+      const clock = new THREE.Clock();
+
+      function animate() {
+        if (isPageHidden || !zenRenderer || !zenScene || !zenCamera) return;
+        zenAnimId = requestAnimationFrame(animate);
+
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        // Smooth decay of interactive inertia & tap pulse
+        if (!isDragging) {
+          velX *= 0.94;
+          velY *= 0.94;
+          targetRotX = Math.max(-1.05, Math.min(1.05, targetRotX + velX));
+          targetRotY += velY;
+        }
+        currentRotX += (targetRotX - currentRotX) * 0.12;
+        currentRotY += (targetRotY - currentRotY) * 0.12;
+
+        pulseAmount *= 0.91;
+        speedBoost *= 0.94;
+
+        if (userInteractGroup) {
+          userInteractGroup.rotation.x = currentRotX;
+          userInteractGroup.rotation.y = currentRotY;
+        }
+
+        // Phase-reactive meditative tempo
+        const phaseTempo = currentVisualMode === 'cheat' ? 1.45 : currentVisualMode === 'eating' ? 1.15 : 0.72;
+        const speedMult = phaseTempo + speedBoost * 1.6;
+
+        // Breathing matte ceramic core
+        if (coreMesh) {
+          const breathe = 1 + Math.sin(t * 1.25 * phaseTempo) * 0.055 + pulseAmount * 0.14;
+          coreMesh.scale.set(breathe, breathe, breathe);
+          coreMesh.rotation.y += dt * 0.22 * speedMult;
+          coreMesh.rotation.x += dt * 0.12 * speedMult;
+        }
+
+        // Distinct tilted ring rotations
+        if (midRingMesh) {
+          midRingMesh.rotation.z += dt * 0.2 * speedMult;
+          midRingMesh.rotation.x = 0.52 + Math.sin(t * 0.35) * 0.12;
+        }
+        if (hairRingMesh) {
+          hairRingMesh.rotation.y -= dt * 0.32 * speedMult;
+          hairRingMesh.rotation.z += dt * 0.1 * speedMult;
+        }
+        if (outerRingMesh) {
+          const ringScale = 1 + pulseAmount * 0.045;
+          outerRingMesh.scale.set(ringScale, ringScale, 1);
+        }
+
+        // Ambient dust / ember particle orbit
+        if (particleSystem) {
+          particleSystem.rotation.y += dt * 0.09 * speedMult;
+          particleSystem.rotation.x = Math.sin(t * 0.18) * 0.14;
+        }
+
+        // Orbiting progress bead tracks exact live countdown percentage from 12 o'clock
+        if (orbitDotMesh) {
+          const angle = Math.PI / 2 - currentProgress * Math.PI * 2;
+          const r = 1.88 * (1 + pulseAmount * 0.045);
+          orbitDotMesh.position.x = Math.cos(angle) * r;
+          orbitDotMesh.position.y = Math.sin(angle) * r;
+          orbitDotMesh.position.z = 0.04;
+          const haloPulse = 1 + Math.sin(t * 2.4) * 0.18 + pulseAmount * 0.65;
+          if (dotHaloMesh) {
+            dotHaloMesh.scale.set(haloPulse, haloPulse, haloPulse);
+          }
+        }
+
+        zenRenderer.render(zenScene, zenCamera);
+      }
+
+      animate();
+    }
+
+    // =================================================================
+    // STREAK CALCULATION
+    // =================================================================
+    function getCompletedCountForDate(dateKey) {
+      const log = state.dailyLogs[dateKey];
+      if (!log) return 0;
+      return CHECKLIST_ITEMS.reduce((acc, item) => acc + (log[item.id] ? 1 : 0), 0);
+    }
+
+    function calculateStreak() {
+      const now = getJakartaNow();
+      let streak = 0;
+      const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      const todayKey = toDateKey(cursor);
+      const todayDone = getCompletedCountForDate(todayKey) >= 3 || isCheatDay(cursor);
+      if (todayDone) streak++;
+      cursor.setDate(cursor.getDate() - 1);
+
+      while (true) {
+        const key = toDateKey(cursor);
+        const done = getCompletedCountForDate(key) >= 3 || isCheatDay(cursor);
+        if (!done) break;
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      return streak;
+    }
+
+    // =================================================================
+    // HEADER & AUTOMATIC SCHEDULE TIMER
+    // =================================================================
+    function renderHeader() {
+      const now = getJakartaNow();
+      const dateText = now.toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+      document.getElementById('header-date').textContent = dateText;
+      document.getElementById('streak-count').textContent = `${calculateStreak()} hari konsisten`;
+
+      const badgeEl = document.getElementById('header-schedule-badge');
+      if (isCheatDay(now)) {
+        badgeEl.textContent = 'Cheating Day';
+        badgeEl.className = 'text-[10px] font-medium uppercase tracking-[0.08em] px-2 py-0.5 rounded-[6px] border border-persimmon/40 bg-persimmon/10 text-persimmon';
+      } else if (isSunnahDay(now)) {
+        badgeEl.textContent = 'Puasa Sunnah';
+        badgeEl.className = 'text-[10px] font-medium uppercase tracking-[0.08em] px-2 py-0.5 rounded-[6px] border border-hairline bg-surface text-muted';
+      } else {
+        badgeEl.textContent = 'IF 16:8';
+        badgeEl.className = 'text-[10px] font-medium uppercase tracking-[0.08em] px-2 py-0.5 rounded-[6px] border border-hairline bg-surface text-muted';
+      }
+    }
+
+    function updateLiveTimer() {
+      const now = getJakartaNow();
+      const currentSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+      const phaseEl = document.getElementById('timer-phase-label');
+      const dotEl = document.getElementById('status-dot');
+      const countdownEl = document.getElementById('timer-countdown');
+      const nextInfoEl = document.getElementById('timer-next-info');
+      const pillEl = document.getElementById('timer-schedule-pill');
+      const barEl = document.getElementById('timer-progress-bar');
+      const pctEl = document.getElementById('timer-percent');
+      const cheatNoteEl = document.getElementById('timer-cheat-note');
+
+      let phaseLabel = '';
+      let nextInfo = '';
+      let remainingSec = 0;
+      let progress = 0;
+      let schedulePill = '';
+      let nextMode = 'fasting';
+
+      if (isCheatDay(now)) {
+        nextMode = 'cheat';
+        phaseLabel = 'Cheating Day';
+        remainingSec = 24 * 3600 - currentSec;
+        progress = currentSec / (24 * 3600);
+        nextInfo = 'Reset otomatis pukul 00:00';
+        schedulePill = '1× / minggu';
+        cheatNoteEl.classList.remove('hidden');
+      } else if (isSunnahDay(now)) {
+        cheatNoteEl.classList.add('hidden');
+        const t0400 = 4 * 3600;
+        const t1800 = 18 * 3600;
+        const t2000 = 20 * 3600;
+        schedulePill = '04:00 – 18:00';
+
+        if (currentSec < t0400) {
+          nextMode = 'fasting';
+          phaseLabel = 'Menuju Sahur';
+          remainingSec = t0400 - currentSec;
+          progress = currentSec / t0400;
+          nextInfo = 'Waktu sahur pukul 04:00';
+        } else if (currentSec < t1800) {
+          nextMode = 'fasting';
+          phaseLabel = 'Sedang Puasa Sunnah';
+          remainingSec = t1800 - currentSec;
+          progress = (currentSec - t0400) / (t1800 - t0400);
+          nextInfo = 'Menuju waktu buka pukul 18:00';
+        } else if (currentSec < t2000) {
+          nextMode = 'eating';
+          phaseLabel = 'Jendela Buka & Makan Malam';
+          remainingSec = t2000 - currentSec;
+          progress = (currentSec - t1800) / (t2000 - t1800);
+          nextInfo = 'Selesai makan pukul 20:00';
+        } else {
+          nextMode = 'fasting';
+          phaseLabel = 'Puasa Malam / Istirahat';
+          remainingSec = 24 * 3600 - currentSec;
+          progress = (currentSec - t2000) / (4 * 3600);
+          nextInfo = 'Istirahat malam · reset pukul 00:00';
+        }
+      } else {
+        cheatNoteEl.classList.add('hidden');
+        const t1200 = 12 * 3600;
+        const t2000 = 20 * 3600;
+        schedulePill = '12:00 – 20:00';
+
+        if (currentSec >= t1200 && currentSec < t2000) {
+          nextMode = 'eating';
+          phaseLabel = 'Jendela Makan';
+          remainingSec = t2000 - currentSec;
+          progress = (currentSec - t1200) / (t2000 - t1200);
+          nextInfo = 'Mulai puasa IF pukul 20:00';
+        } else {
+          nextMode = 'fasting';
+          phaseLabel = 'Sedang Puasa IF';
+          if (currentSec >= t2000) {
+            remainingSec = (24 * 3600 - currentSec) + t1200;
+            progress = (currentSec - t2000) / (16 * 3600);
+          } else {
+            remainingSec = t1200 - currentSec;
+            progress = (4 * 3600 + currentSec) / (16 * 3600);
+          }
+          nextInfo = 'Jendela makan pukul 12:00';
+        }
+      }
+
+      progress = Math.max(0, Math.min(1, progress));
+      currentProgress = progress;
+
+      if (nextMode !== currentVisualMode) {
+        currentVisualMode = nextMode;
+        updateZenSceneColors();
+      }
+
+      phaseEl.textContent = phaseLabel;
+      countdownEl.textContent = formatHMS(remainingSec);
+      nextInfoEl.textContent = nextInfo;
+      pillEl.textContent = schedulePill;
+
+      const pct = Math.round(progress * 100);
+      barEl.style.width = `${(progress * 100).toFixed(1)}%`;
+      pctEl.textContent = `${pct}%`;
+
+      if (nextMode === 'eating') {
+        dotEl.className = 'w-2 h-2 rounded-full bg-moss';
+        barEl.className = 'h-full bg-moss';
+      } else {
+        dotEl.className = 'w-2 h-2 rounded-full bg-persimmon';
+        barEl.className = 'h-full bg-persimmon';
+      }
+    }
+
+    // =================================================================
+    // WEEKLY GRID (Sen–Min)
+    // =================================================================
+    function renderWeeklyGrid() {
+      const now = getJakartaNow();
+      const todayKey = toDateKey(now);
+      const monday = getMondayOfWeek(now);
+      const shortNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+      const gridEl = document.getElementById('weekly-grid');
+
+      let completedDaysCount = 0;
+      const html = [];
+
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        const key = toDateKey(d);
+        const isToday = key === todayKey;
+        const cheat = isCheatDay(d);
+        const sunnah = isSunnahDay(d);
+        const doneCount = getCompletedCountForDate(key);
+        const completed = doneCount >= 3 || cheat;
+
+        if (completed) completedDaysCount++;
+
+        let stampClass = 'bg-subtle border-hairline text-muted';
+        let marker = `<span class="text-[9px] font-mono font-medium">${sunnah ? 'S' : 'IF'}</span>`;
+
+        if (cheat) {
+          stampClass = 'bg-persimmon border-persimmon text-[#F6F4EF]';
+          marker = `<span class="text-[9px] font-mono font-semibold">CD</span>`;
+        } else if (doneCount >= 3) {
+          stampClass = 'bg-moss border-moss text-[#F6F4EF]';
+          marker = `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
+        }
+
+        html.push(`
+          <div class="flex flex-col items-center gap-1.5">
+            <span class="text-[10px] font-medium ${isToday ? 'text-ink font-semibold' : 'text-muted'}">${shortNames[i]}</span>
+            <div class="w-full aspect-square rounded-[6px] border flex items-center justify-center relative ${stampClass} ${isToday ? 'ring-1 ring-ink ring-offset-2 ring-offset-surface' : ''}">
+              ${marker}
+            </div>
+            <span class="font-mono text-[9px] ${isToday ? 'text-ink font-semibold' : 'text-muted'}">${d.getDate()}</span>
+          </div>
+        `);
+      }
+
+      gridEl.innerHTML = html.join('');
+      document.getElementById('weekly-done-count').textContent = `${completedDaysCount}/7`;
+    }
+
+    // =================================================================
+    // DAILY 4-ITEM CHECKLIST
+    // =================================================================
+    function renderChecklist() {
+      const todayKey = toDateKey(getJakartaNow());
+      if (!state.dailyLogs[todayKey]) {
+        state.dailyLogs[todayKey] = { fasting: false, clean: false, water: false, workout: false };
+      }
+      const log = state.dailyLogs[todayKey];
+      const container = document.getElementById('checklist-container');
+
+      let doneCount = 0;
+      container.innerHTML = CHECKLIST_ITEMS.map(item => {
+        const checked = !!log[item.id];
+        if (checked) doneCount++;
+        return `
+          <button
+            type="button"
+            onclick="toggleChecklistItem('${item.id}')"
+            class="w-full flex items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-subtle ${checked ? 'bg-subtle/40' : 'bg-surface hover:bg-subtle/30'}"
+          >
+            <span class="w-[18px] h-[18px] rounded-[4px] border flex items-center justify-center shrink-0 transition-colors
+              ${checked
+                ? 'bg-moss border-moss text-[#F6F4EF] animate-check-pop'
+                : 'border-hairline bg-surface'}">
+              ${checked
+                ? `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`
+                : ''}
+            </span>
+            <span class="text-[13px] font-medium leading-snug ${checked ? 'text-muted line-through' : 'text-ink'}">
+              ${escapeHtml(item.label)}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('checklist-progress-badge').textContent = `${doneCount}/4`;
+    }
+
+    function toggleChecklistItem(id) {
+      const todayKey = toDateKey(getJakartaNow());
+      if (!state.dailyLogs[todayKey]) {
+        state.dailyLogs[todayKey] = { fasting: false, clean: false, water: false, workout: false };
+      }
+      const nextVal = !state.dailyLogs[todayKey][id];
+      state.dailyLogs[todayKey][id] = nextVal;
+      saveState();
+      renderChecklist();
+      renderWeeklyGrid();
+      renderHeader();
+
+      // Satisfying micro-animation on the 3D sculpture when checking off
+      if (nextVal) {
+        pulseAmount = 0.6;
+        speedBoost = 0.5;
+        const doneCount = getCompletedCountForDate(todayKey);
+        if (doneCount === CHECKLIST_ITEMS.length) {
+          pulseAmount = 1.15;
+          speedBoost = 1.25;
+          const badge = document.getElementById('checklist-progress-badge');
+          if (badge) {
+            badge.classList.remove('animate-all-done');
+            void badge.offsetWidth;
+            badge.classList.add('animate-all-done');
+          }
+          showToast('4/4 selesai hari ini!');
+        }
+      }
+    }
+
+    // =================================================================
+    // WEEKLY CHEATING DAY TOGGLE (Strict 1x/week)
+    // =================================================================
+    function handleCheatDayToggle() {
+      const now = getJakartaNow();
+      const todayKey = toDateKey(now);
+      const wk = getWeekKey(now);
+      const usedDateKey = state.cheatDaysByWeek[wk];
+
+      if (!usedDateKey) {
+        openConfirmModal(
+          'Aktifkan Cheating Day?',
+          'Jatah Cheating Day hanya 1× per minggu. Gunakan hari ini?',
+          () => {
+            state.cheatDaysByWeek[wk] = todayKey;
+            saveState();
+            refreshAll();
+            showToast('Cheating Day diaktifkan');
+          }
+        );
+      } else if (usedDateKey === todayKey) {
+        openConfirmModal(
+          'Batalkan Cheating Day?',
+          'Jatah Cheating Day minggu ini akan dikembalikan menjadi tersedia (1/1).',
+          () => {
+            delete state.cheatDaysByWeek[wk];
+            saveState();
+            refreshAll();
+            showToast('Cheating Day dibatalkan');
+          }
+        );
+      }
+    }
+
+    function refreshAll() {
+      renderHeader();
+      updateLiveTimer();
+      renderWeeklyGrid();
+      renderChecklist();
+      renderCheatDayCard();
+    }
+
+    // =================================================================
+    // CONFIRM MODAL & TOAST
+    // =================================================================
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      confirmCallback = null;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('confirm-yes-btn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') confirmCallback();
+      closeConfirmModal();
+    });
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 2000);
+    }
+
+    // =================================================================
+    // INIT
+    // =================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme(loadTheme());
+      refreshAll();
+      initZenScene();
+      setInterval(updateLiveTimer, 1000);
+    });
+  </script>
+</body>
+</html>
